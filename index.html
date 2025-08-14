@@ -1,0 +1,279 @@
+<!-- index.html — Single-file gallery (one-per-page view + separate secret panel) -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>The Private Gallery — Single View</title>
+<style>
+  :root{ --bg:#0b0b10; --ink:#e8e8f3; --muted:#a7a7bf; --accent:#8aa6ff; --glass:rgba(255,255,255,.06); }
+  *{box-sizing:border-box} html,body{height:100%;margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial;background:var(--bg);color:var(--ink)}
+  .wrap{width:min(980px,94vw);margin:0 auto;padding:28px 0}
+  .hero{min-height:42vh;display:grid;place-items:center;background:radial-gradient(800px 400px at 20% 20%, rgba(138,166,255,.06), transparent 60%),var(--bg)}
+  .card{width:min(860px,94vw);padding:22px;border-radius:16px;background:linear-gradient(180deg, rgba(255,255,255,.03), rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.06)}
+  .subtitle{color:var(--muted);text-align:center;margin:8px 0 12px}
+  .actions{display:flex;gap:12px;justify-content:center}
+  .btn{appearance:none;border:none;cursor:pointer;padding:9px 14px;border-radius:10px;background:linear-gradient(180deg,#c6d4ff,#8aa6ff);color:#050608;font-weight:700}
+  .btn.secondary{background:transparent;border:1px solid rgba(255,255,255,.08);color:var(--ink)}
+  /* main display */
+  .art-wrap{display:grid;grid-template-columns: 1fr;gap:18px;align-items:center;justify-items:center;margin-top:18px}
+  .art-frame{width:100%;max-width:780px;background:var(--glass);border-radius:10px;padding:12px;border:1px solid rgba(255,255,255,.06)}
+  .art-img{width:100%;height:auto;display:block;border-radius:6px;object-fit:cover;max-height:74vh}
+  .meta{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:8px}
+  .meta .title{font-weight:700}
+  .pager{display:flex;gap:8px;align-items:center}
+  .pager .small{color:var(--muted);font-size:13px}
+  /* lightbox (reused) */
+  .lightbox{position:fixed;inset:0;display:none;place-items:center;background:rgba(0,0,0,.9);z-index:90;padding:28px}
+  .lightbox.open{display:grid}
+  .lb-card{width:min(92vw,1100px);background:#0d0d12;padding:18px;border-radius:10px;display:grid;gap:12px;align-items:center}
+  .lb-img{width:100%;max-height:72vh;object-fit:contain;border-radius:8px}
+  .lb-caption{color:#cfd6ff;text-align:center;font-size:15px}
+  .lb-secret-panel{background:rgba(255,255,255,.03);color:#e9ecff;padding:12px;border-radius:8px;border:1px solid rgba(255,255,255,.06);min-height:54px}
+  .lb-controls{display:flex;gap:8px;justify-content:space-between;align-items:center}
+  .close{background:transparent;border:1px solid rgba(255,255,255,.08);padding:8px 10px;border-radius:8px;color:var(--ink);cursor:pointer}
+  /* passcode gate */
+  .gate{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(1000px 600px at 80% -10%, rgba(138,166,255,.06), transparent 60%),var(--bg);z-index:200}
+  .gate-card{width:min(460px,92vw);padding:20px;border-radius:12px;background:linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,.01));border:1px solid rgba(255,255,255,.06);text-align:center}
+  input[type=password]{width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.02);color:var(--ink);outline:none;margin-top:10px}
+  .audio-toggle{position:fixed;right:16px;bottom:16px;background:rgba(255,255,255,.06);border-radius:10px;padding:8px;border:1px solid rgba(255,255,255,.08);cursor:pointer}
+  footer{color:var(--muted);text-align:center;margin-top:22px;padding-bottom:44px}
+  @media (max-width:700px){ .card{padding:14px} .wrap{padding:18px 0} }
+</style>
+</head>
+<body>
+  <audio id="ambience" src="music.mp3" loop preload="auto"></audio>
+  <button class="audio-toggle" id="audioToggle" aria-pressed="false">♪ Play</button>
+
+  <!-- passcode -->
+  <div class="gate" id="gate" role="dialog" aria-modal="true">
+    <div class="gate-card">
+      <h2>Private Exhibition</h2>
+      <p class="subtitle">Enter the passcode to step inside.</p>
+      <input id="gateInput" type="password" placeholder="Passcode" aria-label="Passcode input" />
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:10px">
+        <button class="btn" id="gateBtn">Enter</button>
+        <button class="btn secondary" id="gateDemo">Demo</button>
+      </div>
+      <p class="subtitle" id="gateMsg" style="margin-top:10px;color:var(--muted)"></p>
+      <p class="subtitle" style="margin-top:6px;color:var(--muted)">Hint: her nickname in uppercase (edit PASSCODE in script)</p>
+    </div>
+  </div>
+
+  <main class="wrap">
+    <header class="hero">
+      <div class="card">
+        <h1 style="font-size:26px;margin:0">The Gallery of You — Single View</h1>
+        <p class="subtitle">One piece at a time — savor each moment.</p>
+        <div class="actions">
+          <a class="btn" href="#gallery" id="enterAnchor">Enter Gallery</a>
+          <button class="btn secondary" id="aboutBtn">How to use</button>
+        </div>
+        <p class="subtitle micro">Place images in <code>photos/</code> as <code>photo1.jpg</code> … <code>photo6.jpg</code>.</p>
+      </div>
+    </header>
+
+    <!-- single-view gallery -->
+    <section id="gallery" style="margin-top:18px">
+      <div class="art-wrap">
+        <div class="art-frame" id="artFrame">
+          <!-- image area -->
+          <img id="currentImage" class="art-img" src="photos/photo1.jpg" alt="artwork" />
+          <!-- meta row -->
+          <div class="meta">
+            <div>
+              <div class="title" id="artTitle">Exhibit 01</div>
+              <div class="small" id="artCaption" style="color:var(--muted);font-size:13px">Caption here</div>
+            </div>
+
+            <div class="pager">
+              <button class="btn secondary" id="prevBtn">◂ Prev</button>
+              <div class="small" id="pageIndicator">1 / 6</div>
+              <button class="btn secondary" id="nextBtn">Next ▸</button>
+              <button class="btn" id="openLb">View (Gallery Frame)</button>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- small note about secrets -->
+        <div style="max-width:780px;color:var(--muted);font-size:13px">
+          <p style="margin:8px 0 0">Tip: open the framed view to see the artwork in gallery style and reveal the secret note there.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      <p>“This gallery exists because you exist.”</p>
+      <p style="font-size:13px;color:var(--muted)">Duplicate items in code to add more later.</p>
+    </footer>
+  </main>
+
+  <!-- Lightbox / framed gallery view -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true">
+    <div class="lb-card">
+      <img id="lbImg" class="lb-img" src="" alt="Framed artwork" />
+      <div class="lb-caption" id="lbCaption"></div>
+
+      <!-- secret panel appears separately below the image -->
+      <div class="lb-secret-panel" id="lbSecretPanel">Secret note will appear here when you click "Show secret".</div>
+
+      <div class="lb-controls">
+        <div style="display:flex;gap:8px">
+          <button class="close" id="lbPrev">◂ Prev</button>
+          <button class="close" id="lbNext">Next ▸</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button class="close" id="showSecretBtn">🔑 Show secret</button>
+          <button class="close" id="lbClose">Close ✕</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+/* ============ CONFIG ============ */
+const PASSCODE = 'DRISHTI'; // change if you want
+/* ============ DATA ============ */
+/* If you change filenames, update src here OR keep file names photo1..photo6.jpg in photos/ */
+const gallery = [
+  { src: 'photos/photo1.jpg', title: 'Exhibit 01 — The Water Lily.', caption: 'That light — the first time I knew it might be us.', secret: 'The fire within you no water can put out. Only if you knew the intensity of fire you burn through my heart.' },
+  { src: 'photos/photo2.jpg', title: 'Exhibit 02 — Radha: Devotion & Love.', caption: 'A small curve that rebalanced my whole world.', secret: 'You are the heartbeat that turned devotion into love, and love into eternity.' },
+  { src: 'photos/photo3.jpg', title: 'Exhibit 03 — Soaking in the Positivity.', caption: 'An ordinary afternoon that decided to become a memory.', secret: 'The rain, sunshine and clouds felt more beautiful since I saw you in that saree soaking the energies only you could.' },
+  { src: 'photos/photo4.jpg', title: 'Exhibit 04 — The Warm Morning Beauty.', caption: 'Where the first “we” felt honest and easy.', secret: 'The world feels worth living knowing someone so elegant is here — an aura high on spirituality.' },
+  { src: 'photos/photo5.jpg', title: 'Exhibit 05 — The Artistry.', caption: 'That laugh that does more than brighten rooms — it saves days.', secret: 'A perfect symbol of her world: she rules gently. She can make the universe bend with her smile.' },
+  { src: 'photos/photo6.jpg', title: 'Exhibit 06 — A Tiny Forever.', caption: 'A small, stubborn kind of forever folded into one breath.', secret: 'The moon and river whispered a promise: to listen to your secret wishes and turn them into reality.' }
+];
+
+/* ============ UI REFS ============ */
+const gate = document.getElementById('gate');
+const gateInput = document.getElementById('gateInput');
+const gateBtn = document.getElementById('gateBtn');
+const gateMsg = document.getElementById('gateMsg');
+const gateDemo = document.getElementById('gateDemo');
+
+const currentImage = document.getElementById('currentImage');
+const artTitle = document.getElementById('artTitle');
+const artCaption = document.getElementById('artCaption');
+const pageIndicator = document.getElementById('pageIndicator');
+const prevBtn = document.getElementById('prevBtn');
+const nextBtn = document.getElementById('nextBtn');
+const openLb = document.getElementById('openLb');
+
+const lightbox = document.getElementById('lightbox');
+const lbImg = document.getElementById('lbImg');
+const lbCaption = document.getElementById('lbCaption');
+const lbClose = document.getElementById('lbClose');
+const lbPrev = document.getElementById('lbPrev');
+const lbNext = document.getElementById('lbNext');
+const showSecretBtn = document.getElementById('showSecretBtn');
+const lbSecretPanel = document.getElementById('lbSecretPanel');
+
+const audio = document.getElementById('ambience');
+const audioToggle = document.getElementById('audioToggle');
+
+let index = 0; // current index
+
+/* ============ Initialization ============ */
+function renderIndex(i){
+  if(i < 0) i = gallery.length-1;
+  if(i >= gallery.length) i = 0;
+  index = i;
+  const item = gallery[index];
+  currentImage.src = item.src;
+  artTitle.textContent = item.title;
+  artCaption.textContent = item.caption;
+  pageIndicator.textContent = (index+1) + ' / ' + gallery.length;
+
+  // Preload next image (helpful)
+  const next = gallery[(index+1)%gallery.length];
+  const pre = new Image(); pre.src = next.src;
+}
+renderIndex(0);
+
+/* ============ Navigation ============ */
+prevBtn.addEventListener('click', ()=> renderIndex(index-1));
+nextBtn.addEventListener('click', ()=> renderIndex(index+1));
+
+/* keyboard support for prev/next */
+window.addEventListener('keydown', (e)=> {
+  if(e.key === 'ArrowLeft') renderIndex(index-1);
+  if(e.key === 'ArrowRight') renderIndex(index+1);
+});
+
+/* open framed view */
+openLb.addEventListener('click', () => {
+  const item = gallery[index];
+  lbImg.src = item.src;
+  lbCaption.textContent = item.title + ' — ' + item.caption;
+  lbSecretPanel.textContent = 'Secret note hidden — click "Show secret"';
+  lightbox.classList.add('open');
+  document.body.style.overflow = 'hidden';
+});
+
+/* lightbox controls */
+lbClose.addEventListener('click', closeLightbox);
+lbPrev.addEventListener('click', ()=> { renderIndex(index-1); updateLightbox(); });
+lbNext.addEventListener('click', ()=> { renderIndex(index+1); updateLightbox(); });
+
+function updateLightbox(){
+  const item = gallery[index];
+  lbImg.src = item.src;
+  lbCaption.textContent = item.title + ' — ' + item.caption;
+  lbSecretPanel.textContent = 'Secret note hidden — click "Show secret"';
+}
+
+/* clicking outside picture closes */
+lightbox.addEventListener('click', (e) => { if(e.target === lightbox) closeLightbox(); });
+
+function closeLightbox(){
+  lightbox.classList.remove('open');
+  document.body.style.overflow = '';
+  lbImg.src = '';
+}
+
+/* show secret panel separately */
+showSecretBtn.addEventListener('click', ()=> {
+  const secret = gallery[index].secret || 'This one is just for you.';
+  lbSecretPanel.textContent = secret;
+});
+
+/* ============ Passcode gate ============ */
+function tryEnter(){
+  if(gateInput.value === PASSCODE){
+    gate.style.display = 'none';
+    gateMsg.textContent = '';
+    gateInput.value = '';
+    document.querySelector('.btn')?.focus();
+  } else {
+    gateMsg.textContent = 'Incorrect passcode. Try again.';
+    gateInput.focus();
+  }
+}
+gateBtn.addEventListener('click', tryEnter);
+gateInput.addEventListener('keydown', (e)=>{ if(e.key === 'Enter') tryEnter(); });
+gateDemo.addEventListener('click', ()=> { gate.style.display = 'none'; gateMsg.textContent = 'Demo opened — refresh to show gate again.'; });
+
+/* ============ Audio toggle ============ */
+let playing = false;
+audioToggle.addEventListener('click', async () => {
+  try{
+    if(!playing){ await audio.play(); audioToggle.textContent='❚❚ Pause'; playing=true; }
+    else { audio.pause(); audioToggle.textContent='♪ Play'; playing=false; }
+  }catch(err){ alert('Autoplay blocked. Click play again or interact to start audio.'); }
+});
+
+/* ============ About button ============ */
+document.getElementById('aboutBtn').addEventListener('click', ()=> {
+  alert('Place photos/photo1.jpg ... photo6.jpg next to this file. If images don\\'t load, check filenames (case-sensitive) and open DevTools Console to see any 404 errors.');
+});
+
+/* ============ Quick failure-check helper ============ */
+/* If an image fails to load, console will show it. We also show a subtle fallback text inside the frame. */
+currentImage.addEventListener('error', (e) => {
+  currentImage.style.opacity = '0.3';
+  artCaption.textContent = 'Image failed to load. Check that photos/photo' + (index+1) + '.jpg exists and the path is correct.';
+});
+</script>
+</body>
+</html>
